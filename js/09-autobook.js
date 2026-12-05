@@ -4,8 +4,12 @@ const DEDUP_WINDOW = 5*60*1000;     // 5分钟内同指纹视为同一条（防�
 const SPECIAL_SPEND = [/应急金/,/规划金/,/花呗/,/借呗/,/白条/,/理财/,/基金/,/定投/,/学费/,/房租/,/保险费?/,/医疗/,/还款/,/公积金/,/转账/,/工资/,/薪水/,/薪资/,/退款/,/红包/];
 
 function payFingerprint(s, account, amount, time){
-  const m = s.match(/(?:流水号|商户单号|订单号|交易号|单号|付款单号)[:：\s]*([A-Za-z0-9]{6,})/i)
-         || s.match(/([0-9]{10,})/);
+  // ★ 修（2026-12-05）：原匹配会命中正文里【任何】≥10位长数字串
+  //   （嵌入的日期时间戳、电话号码等）。若是固定数字，会成为永久指纹
+  //   （t.finger === finger 全账本比对，无金额/时间校验）→ 商户被
+  //   永久静默拉黑（后续所有消费都被当"已入账"丢掉）。
+  //   现在只有带明确标签（流水号/订单号等）才算 ref 指纹。
+  const m = s.match(/(?:流水号|商户单号|订单号|交易号|单号|付款单号)[:：\s]*([A-Za-z0-9]{6,})/i);
   if(m) return 'ref:'+m[1];
   const win=Math.floor((time||Date.now())/DEDUP_WINDOW);
   return 'amt:'+(account||'?')+':'+(amount||0).toFixed(2)+':'+win;

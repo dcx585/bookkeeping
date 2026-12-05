@@ -172,8 +172,19 @@ async function autoBookkeep(){
   window.__autoLastCount = confirmItems.length;
   if(autoN>0){ ra(); pendingAutoCount+=autoN; appendAutoLog(autoLog); }
   if(confirmItems.length){
-    autoQueue=confirmItems; autoIdx=0;
-    setTimeout(()=>showAutoConfirm(),150);
+    /* ★ 修复（2026-12-05）：轮询每 5 秒跑一次。弹框开着时，同一通知未 ack 会
+       重新生成 confirmItems → 原来这里直接覆盖 autoQueue 并把 autoIdx 拨回 0，
+       用户正在填的金额/账户每 5 秒被清空一次。现在弹框开着就只补充新条目，
+       绝不重置正在进行的确认流程。 */
+    const _acModal=document.getElementById('autoConfirmModal');
+    const _acOpen=_acModal&&_acModal.classList.contains('show');
+    if(_acOpen){
+      const _have=new Set(autoQueue.map(it=>it.pid));
+      confirmItems.forEach(it=>{ if(!_have.has(it.pid)) autoQueue.push(it); });
+    } else {
+      autoQueue=confirmItems; autoIdx=0;
+      setTimeout(()=>showAutoConfirm(),150);
+    }
   } else if(pendingAutoCount>0){
     setTimeout(()=>{
       const last=autoLog[autoLog.length-1];
@@ -206,6 +217,12 @@ function clearAutoLog(){ stateWrite(AUTO_LOG_KEY,[]); }
 
 function openAutoModal(){document.getElementById('autoConfirmModal').classList.add('show')}
 function closeAutoModal(){document.getElementById('autoConfirmModal').classList.remove('show')}
+/* ★ 2026-12-05：确认弹框自己的遮罩行为——点弹框外空白处 = 跳过当前条。
+   通用遮罩处理已把它排除（13-init），避免"静默隐藏 → 未 ack → 5秒轮询反复重弹"。 */
+(function(){
+  var _m=document.getElementById('autoConfirmModal');
+  if(_m){ _m.addEventListener('click',function(e){ if(e.target===_m) autoConfirmSkip(); }); }
+})();
 function showAutoConfirm(){
   const it=autoQueue[autoIdx];
   if(!it){ closeAutoModal(); if(pendingAutoCount>0){ts('自动记账完成，剩 '+pendingAutoCount+' 条自动入账');pendingAutoCount=0;} return; }

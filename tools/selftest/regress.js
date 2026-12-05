@@ -83,6 +83,15 @@ console.log('--- R7 真实还款/消费不得被误杀 ---');
   ok('R7 识别「'+t+'」=¥'+exp, r.length>0&&Math.abs(r[0].amount-exp)<0.005, r.length?('得到 '+r[0].amount):'未解析');
 });
 
+console.log('--- R11 同天同额·时间相异·相同账户 → 不得判已入账（2026-12-05 收紧）---');
+H.localStorage.setItem('minis_bookkeeping_v5',JSON.stringify([
+  {id:'r1',time:'2026-12-05T09:00:00',type:'expense',amount:15.8,account:'微信',category:'其他'}
+]));
+const T4=mk({amount:15.8,note:'第二次消费',account:'微信',_boxKey:'t4',_time:new Date('2026-12-05T21:00:00').getTime()});
+ok('R11 同天同额·时间相异不得判已入账', X.isAlreadyBooked(T4)===false, '返回 '+X.isAlreadyBooked(T4));
+const T5=mk({amount:15.8,note:'同笔短信',account:'银行卡',_boxKey:'t5',_time:new Date('2026-12-05T09:04:00').getTime()});
+ok('R12 ±10分钟窗内·账户不同·仍判已入账（跨渠道同笔）', X.isAlreadyBooked(T5)===true, '返回 '+X.isAlreadyBooked(T5));
+
 console.log('\n════════════════════════');
 console.log('回归 通过 '+pass+' / 失败 '+fail);
 if(fails.length){ console.log('\n失败:'); fails.forEach(f=>console.log(' ✗ '+f)); }

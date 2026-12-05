@@ -12,7 +12,7 @@ if(window.visualViewport){
   if(old){try{await saveBg(old,localStorage.getItem('minis_bg_fit')||'cover','');localStorage.removeItem('minis_bg_v1');localStorage.removeItem('minis_bg_fit')}catch(e){}}
   const d=await loadBgData();if(d.img){applyBgLayer(d.img,d.fit,d.color,d.overlay)}
 })();
-document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',function(e){if(e.target===this){m.classList.remove('show');eid=null}}));
+document.querySelectorAll('.modal').forEach(m=>{if(m.id!=='autoConfirmModal')m.addEventListener('click',function(e){if(e.target===this){m.classList.remove('show');eid=null}})});
 ra();
 // 自动记账：页面存活期间持续主动轮询 + 多种事件触发，不依赖单一时机点。
 // 这是解决"打开app也不自动"的核心 — 只要页面活着，就定期检查队列并处理。

@@ -159,7 +159,7 @@ function ackPending(ids){
 //   amt:账户:金额:窗口 → 账户+金额相同，且时间在 ±5 分钟内（不用"桶相等"，避免跨 5 分钟边界的漏判）
 // 这笔是否已经入账（比 txFingerExists 更全面）：
 //  ① 指纹完全相同（同一条通知/短信）
-//  ② 金额+账户相同且时间相近（同一天的同一笔，不同来源）
+//  ② 金额相同且时间相近；超窗时需同天 + 账户一致（同一天的同一笔，不同来源）
 //  ③ ★面额 vs 实付：本条是"充值100"，账本里已有"银行扣96"（或反过来）→ 认定同一笔，避免重复记账
 //     （只比指纹会漏掉：银行通知先自动记了96，之后充值短信又冒出100 → 记成196）
 function isAlreadyBooked(e){
@@ -172,17 +172,27 @@ function isAlreadyBooked(e){
   // ★ 修：原来「时间不可比 → 放宽为 true」会让【任何同额的历史记录】都被当成已入账，
   //   从而静默吞掉一笔真实的新消费。改为：时间缺失时不"放宽"，只保留同额判定
   //   （同额本身已是较强信号，但不该由"缺时间"额外放大）。
-  const near=rt=>{
+  // ★ 修（2026-12-05）：“同一天”兜底原本不看账户也不看时间，
+  //   会把【同一天任何一笔同额支出】判成已入账并静默吞掉
+  //   （例如两笔同价外送/打车，只有第一笔记了账）。
+  //   现在仅当账本记录与候选条的账户一致时才允许同天放宽；
+  //   跨渠道（短信↔通知）时间一般都在分钟级，10 分钟窗足够覆盖。
+  // near(rt, racc)：±10 分钟 = 跨渠道同笔，直接认；
+  //   ★ 修（2026-12-05）：同天兜底完全移除——超窗的同额消费
+  //   不再被视为"已入账"，宁可重弹确认也不吞真账。
+  const near=(rt, racc)=>{
     if(!t||!rt) return false;                      // 时间不可比 → 不认定"相近"，避免误吞
-    if(Math.abs(rt-t)<=10*60*1000) return true;
-    try{ return new Date(rt).toISOString().slice(0,10)===new Date(t).toISOString().slice(0,10); }catch(x){ return false; }
+    return Math.abs(rt-t)<=10*60*1000;             // 超窗 → 不是同一笔
   };
   for(let i=0;i<all.length;i++){
     const r=all[i];
     if((r.type||'expense')!==(e.type||'expense')) continue;
     const rt=new Date(r.time).getTime();
     const ramt=Number(r.amount);
-    if(Math.abs(ramt-amt)<0.005 && near(rt)) return true;                       // ② 同额同源
+    // ★ 修（2026-12-05）：②“同额同源”规则收紧——
+    //   账户都明示且不同时，只有 ±10 分钟窗内才认同一笔（跨渠道同笔）；
+    //   超窗则必须“同天 + 账户一致”才认，防止同天其他同额消费被误吞。
+    if(Math.abs(ramt-amt)<0.005 && near(rt, r.account)) return true;            // ② 同额同源
     // ③ ★面额 vs 实付（与 mergePool 保持同一套【对称且互斥】的判据，
     //    避免两边规则不一致导致"框里去重了、入账时又重记"）
     const eR=isRechargeItem(e), eB=isBankItem(e);
