@@ -14,6 +14,7 @@ const runs = [
   ['金标准快照（任何意外行为变化都会红）', 'golden_test.js'],
   ['CSV/账户对账/手续费/资产拆分', 'csv_acct_test.js'],
   ['自动入账统一闸门（v1/v2 一致）', 'autobook_test.js'],
+  ['手续费可取消 + 编辑转账不重复加钱', 'fee_edit_test.js'],
 ];
 
 let failed = 0;

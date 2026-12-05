@@ -21,7 +21,7 @@ function mkNode(id){
     _text:'', _html:'',
     get textContent(){return this._text}, set textContent(v){this._text=v},
     get innerHTML(){return this._html}, set innerHTML(v){this._html=v},
-    value:'', onclick:null, children:[], parentNode:null,
+    value:'', dataset:{}, onclick:null, children:[], parentNode:null,
     addEventListener(){}, removeEventListener(){}, appendChild(c){this.children.push(c);c.parentNode=this},
     insertBefore(c){this.children.push(c);c.parentNode=this;return c},
     querySelector(){return mkNode('q')}, querySelectorAll(){return []},
@@ -76,7 +76,8 @@ const exportList=[
  'parseNotifFull','findAmounts','isPaymentSegment','singleParse','looksLikePaymentText',
  'mergePool','isRechargeItem','isBankItem','isAlreadyBooked','getCashBalances','reconDerived',
  'entryKey','dismissKey','makeTx','uid','atx','ga','gi','updateInvPlanHint','stx',
- 'acctFlow','buildCSV','wxFeeOf','isWxAcct','reconNum',
+ 'acctFlow','buildCSV','wxFeeOf','isWxAcct','isBankAcct','reconNum',
+ 'autoWxFee','setFeeManually','clearFee','saveTx','openTxModal','delTx',
  'autoBookGate'
 ];
 let wrapped;

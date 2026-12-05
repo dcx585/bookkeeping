@@ -368,7 +368,8 @@ input[type=checkbox]{accent-color:var(--accent)}
       <button class="picker-trigger" id="txToBtn" onclick="openPicker('account','to')">转入</button>
     </div>
     <div class="row" id="txFeeRow" style="display:none;margin-top:4px">
-      <input type="number" id="txFee" placeholder="手续费（选填）" step="0.01" inputmode="decimal" style="flex:1;margin:0">
+      <input type="number" id="txFee" placeholder="手续费（选填，0=不计）" step="0.01" inputmode="decimal" style="flex:1;margin:0">
+      <button type="button" onclick="clearFee()" style="flex:0 0 auto;margin:0 4px 0 6px;padding:13px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text2);font-size:13px;font-family:inherit">不计</button>
       <select id="txFeePayer" style="padding:14px 10px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-family:inherit;background:var(--bg);color:var(--text);outline:none;flex:0 0 auto">
         <option value="from">转出方付</option>
         <option value="to">转入方付</option>

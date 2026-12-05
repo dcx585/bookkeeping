@@ -12,6 +12,7 @@ function openTxModal(id,pretype){
   document.getElementById('txDate').value=id&&t?t.time.slice(0,10):new Date().toISOString().slice(0,10);
   document.getElementById('txAmount').value=id&&t?t.amount:'';
   document.getElementById('txNote').value=id&&t?t.note||'':'';
+  {const fi0=document.getElementById('txFee');if(fi0){delete fi0.dataset.manual;delete fi0.dataset.auto}}
   const pt=pretype||(t?t.type:'expense');
   st2(pt,document.querySelector(`.type-btn.${pt==='transfer'?'tfr':pt==='expense'?'exp':'inc'}`)||document.querySelector('.type-btn'));
   document.getElementById('txAcctBtn').textContent='账户';document.getElementById('txAcctBtn').classList.remove('selected');
@@ -20,7 +21,7 @@ function openTxModal(id,pretype){
   if(pt==='transfer'){document.getElementById('txCatRow').style.display='none';document.getElementById('txTransferRow').style.display='flex';document.getElementById('txFeeRow').style.display='flex';if(t){document.getElementById('txFromBtn').textContent=t.from||'转出';document.getElementById('txToBtn').textContent=t.to||'转入';document.getElementById('txFee').value=t.fee||'';document.getElementById('txFeePayer').value=t.feePayer||'from'}}
   else{document.getElementById('txCatRow').style.display='flex';document.getElementById('txTransferRow').style.display='none';if(t){document.getElementById('txAcctBtn').textContent=t.account||'账户';document.getElementById('txAcctBtn').classList.add('selected');document.getElementById('txCatBtn').textContent=t.category||'分类';document.getElementById('txCatBtn').classList.add('selected')}}
   document.getElementById('txSubmit').textContent=id?'保存':pt==='transfer'?'确认转账':'确认'+(pt==='expense'?'支出':'收入');
-  if(pt==='transfer'){const ai=document.getElementById('txAmount');if(ai&&!ai._wxHooked){ai._wxHooked=1;ai.addEventListener('input',autoWxFee)}autoWxFee()}
+  if(pt==='transfer')wireTransferFee(!!t);
   document.getElementById('txModal').classList.add('show');
 }
 /* ============ 还款（2026-11-07） ============
@@ -101,7 +102,9 @@ function saveTx(){
   if(ct==='transfer'){entry.from=document.getElementById('txFromBtn').textContent;entry.to=document.getElementById('txToBtn').textContent;if(entry.from==='转出'||entry.to==='转入')return ts('请选择账户');if(entry.from===entry.to)return ts('不能转到同一账户');const fee=parseFloat(document.getElementById('txFee').value)||0;if(fee>0){entry.fee=fee;entry.feePayer=document.getElementById('txFeePayer').value}else{delete entry.fee;delete entry.feePayer}}
   else{entry.account=document.getElementById('txAcctBtn').textContent;entry.category=document.getElementById('txCatBtn').textContent;if(entry.account==='账户')entry.account='';if(entry.category==='分类')entry.category=''}
   // 针对已有交易(编辑)先回滚理财金额
-  if(eid){const old=data.find(t=>t.id===eid);if(old&&old.type==='transfer'){applyInvDelta(old.from,-old.amount);applyInvDelta(old.to,old.amount)}}
+  // ★ 2026-12-05 修正：编辑时要把旧的理财联动真正「撤销」——原来符号写反了，
+  //   同一笔 微信→场外 每编辑一次，场外就多加一次金额，微信却不变。
+  if(eid){const old=data.find(t=>t.id===eid);if(old&&old.type==='transfer'){applyInvDelta(old.from,old.amount);applyInvDelta(old.to,-old.amount)}}
   // ★ 分期：支出可分 N 期，自动分摊到往后各月（花呗/信用卡分期的正确记法）
   //    总额不变，只是把"当月一次性"摊成每月一笔，流水标注（分期 n/N）
   let periods=1;
@@ -148,7 +151,20 @@ async function delTx(id){
   if(old&&old.type==='transfer'){applyInvDelta(old.from,old.amount);applyInvDelta(old.to,-old.amount)}
   stx(atx().filter(t=>t.id!==id));ra();ts('已删除');
 }
-function st2(type,btn){ct=type;document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const isT=type==='transfer';document.getElementById('txCatRow').style.display=isT?'none':'flex';document.getElementById('txTransferRow').style.display=isT?'flex':'none';document.getElementById('txFeeRow').style.display=isT?'flex':'none';document.getElementById('txInstRow').style.display=(type==='expense')?'flex':'none';document.getElementById('txSubmit').textContent=isT?'确认转账':type==='expense'?'确认支出':'确认收入';document.getElementById('txCatBtn').textContent='分类';document.getElementById('txCatBtn').classList.remove('selected')}
+/* 转账时给金额、手续费输入框接线：金额变了重算建议值；手续费手改后打标记不再覆盖。
+   isEdit=true 表示在编辑已有记录，一律以存量值为准。 */
+function wireTransferFee(isEdit){
+  const ai=document.getElementById('txAmount'), fi=document.getElementById('txFee');
+  if(fi){
+    delete fi.dataset.auto;
+    if(isEdit===true)fi.dataset.manual='1';
+    else if(isEdit===false)delete fi.dataset.manual;
+    if(!fi._feeHooked){fi._feeHooked=1;fi.addEventListener('input',setFeeManually);fi.addEventListener('change',setFeeManually)}
+  }
+  if(ai&&!ai._wxHooked){ai._wxHooked=1;ai.addEventListener('input',autoWxFee)}
+  autoWxFee();
+}
+function st2(type,btn){ct=type;document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const isT=type==='transfer';document.getElementById('txCatRow').style.display=isT?'none':'flex';document.getElementById('txTransferRow').style.display=isT?'flex':'none';document.getElementById('txFeeRow').style.display=isT?'flex':'none';document.getElementById('txInstRow').style.display=(type==='expense')?'flex':'none';document.getElementById('txSubmit').textContent=isT?'确认转账':type==='expense'?'确认支出':'确认收入';document.getElementById('txCatBtn').textContent='分类';document.getElementById('txCatBtn').classList.remove('selected');if(isT)wireTransferFee()}
 
 // ── Picker ──
 let pT='',pS='';
@@ -210,11 +226,16 @@ function sp(v){if(pT==='account'){if(pS==='from'){document.getElementById('txFro
 }
 function closePicker(){document.getElementById('pickerModal').classList.remove('show')}
 
-/* ══ 微信提现手续费自动算 ══
-   微信零钱提现到银行卡按 0.1% 收，最低 ¥0.10。
-   只在「转出账户」是微信时才自动填 —— 微信自己的零钱互转、扫码付款都不收费。
-   填进去的值用户随时可以手改覆盖。 */
+/* ══ 微信提现手续费自动算（2026-12-05 收紧）══
+   只有「微信零钱 → 银行卡」这一种提现才收 0.1%，最低 ¥0.10。
+   微信 → 场外/基金/零钱通/他人、微信内部互转，全都不收费。
+   自动填的值只是建议：用户手改（包括改成 0）之后就不再覆盖；
+   编辑已有记录时也一律以存下来的值为准。 */
 function isWxAcct(name){return /微信/.test(String(name||''))}
+/* 是不是银行卡类账户（微信提现才收手续费） */
+function isBankAcct(name){
+  return /银行|银行卡|储蓄卡|借记卡|信用卡|工行|建行|农行|中行|招行|交行|邮储|浦发|中信|兴业|民生|光大|广发|华夏|平安银行/.test(String(name||''));
+}
 /* 纯函数：微信提现手续费 = 金额 × 0.1%，最低 ¥0.10，四舍五入到分 */
 function wxFeeOf(amount){
   const amt=Number(amount)||0;
@@ -225,12 +246,30 @@ function autoWxFee(){
   const amtIn=document.getElementById('txAmount');
   const feeIn=document.getElementById('txFee');
   if(!amtIn||!feeIn)return;
+  if(feeIn.dataset&&feeIn.dataset.manual==='1')return;   // 用户手动填过/设成 0，尊重，不覆盖
   const amt=parseFloat(amtIn.value)||0;
   const from=(document.getElementById('txFromBtn')||{}).textContent||'';
   const to=(document.getElementById('txToBtn')||{}).textContent||'';
-  // 只有「微信 → 别处」才收费；微信→微信、别人→微信 都不收
-  if(!isWxAcct(from)||isWxAcct(to)||amt<=0)return;
-  const fee=wxFeeOf(amt);
-  feeIn.value=fee.toFixed(2);
-  feeIn.dataset.auto='1';   // 标记：手改时清掉，避免反复覆盖用户输入
+  const shouldCharge=isWxAcct(from)&&isBankAcct(to)&&amt>0;
+  if(!shouldCharge){
+    // 不收费：只清掉之前自动填的，别把用户自己填的抹了
+    if(feeIn.dataset&&feeIn.dataset.auto==='1'){feeIn.value='';delete feeIn.dataset.auto}
+    return;
+  }
+  feeIn.value=wxFeeOf(amt).toFixed(2);
+  feeIn.dataset.auto='1';   // 标记：这是自动算的，条件变了可以覆写
+}
+/* 用户手改手续费 → 打上手动标记，之后金额/账户变化都不再自动覆盖 */
+function setFeeManually(){
+  const f=document.getElementById('txFee');
+  if(!f)return;
+  f.dataset.manual='1';
+  delete f.dataset.auto;
+}
+/* 「不计」按钮：明确清零，并且以后不再自动填 */
+function clearFee(){
+  const f=document.getElementById('txFee');
+  if(!f)return;
+  f.value='0';
+  setFeeManually();
 }
