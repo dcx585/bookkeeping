@@ -1,9 +1,4 @@
 // 自动记账修复回归测试 (2026-12-05)
-//
-// 覆盖本轮三处修复：
-//   1) payFingerprint 裸数字兜底删除 → 商家不会再被永久静默拉黑
-//   2) isAlreadyBooked ② 同天兜底收紧 → 同天同额不再误吞
-//   3) 弹框开着时轮询不重置确认流程（代码审查项，见 js/12-autobook.js）
 const H = require('./harness.js');
 const X = H.X;
 let pass = 0, fail = 0;
@@ -65,6 +60,7 @@ t('F-C1 账本单号 → 候选同单号命中，即使相隔较久', () => {
   ok(X.isAlreadyBooked(e) === true, '应识别为同一笔');
 });
 
+console.log('--- F-D 确认弹框不因轮询重置（代码审查项，见 js/12-autobook.js） ---');
 console.log('──────────────────────────────────');
 console.log('tregress 通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail?1:0);
