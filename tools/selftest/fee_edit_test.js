@@ -1,5 +1,5 @@
-const path='/var/minis/shared/bookkeeping/tools/selftest';
-const {X,sandbox,getEl,store}=require(path+'/harness.js');
+// ★ 用 __dirname 相对定位，别写死绝对路径 —— CI 上工作目录不是 /var/minis/...
+const {X,sandbox,getEl,store}=require(__dirname+'/harness.js');
 let pass=0,fail=0;
 function ok(n,c,d){ if(c){pass++} else {fail++;console.log('✗',n,d||'')} }
 
