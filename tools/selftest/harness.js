@@ -78,7 +78,8 @@ const exportList=[
  'entryKey','dismissKey','makeTx','uid','atx','ga','gi','updateInvPlanHint','stx',
  'acctFlow','buildCSV','wxFeeOf','isWxAcct','isBankAcct','reconNum',
  'autoWxFee','setFeeManually','clearFee','saveTx','openTxModal','delTx',
- 'autoBookGate','payFingerprint','isAlreadyBooked','autoBookkeep','autoEnabled','syncListener'
+ 'autoBookGate','payFingerprint','isAlreadyBooked','autoBookkeep','autoEnabled','syncListener',
+ 'toggleAutoOn'
 ];
 let wrapped;
 try{

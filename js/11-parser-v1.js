@@ -1,32 +1,97 @@
+// ── 2026-12-24 营销短信拉黑 + 运营商充值到账闸门（v1/v2 两条路径共用） ──
+// 背景：① 问卷/优惠/返现类营销短信带金额和支付词，会被解析成假账自动入账；
+//      ② 运营商「充值成功100元到账」是【到账通知】不是扣款凭证——
+//        第三方平台充值(有优惠)时，微信/支付宝的实付通知已经记了账，
+//        再按面额记一笔 = 重复且金额错。用户确认：充值到账短信一律弹框人工裁决。
+const PROMO_SPAM_RE = /问卷|有奖问答|抽奖|中奖|返现|返利|点击领取|立即领取|领取优惠|领福利|领券|积分兑换|积分即将过期|积分过期|限时优惠|专享优惠|优惠活动|回[TtD]退订|退订回[TtD]|充\d+元?(?:送|得|赠)\d+/;
+function isPromoSpam(s){ return PROMO_SPAM_RE.test(String(s||'')); }
+function recordPromoSpam(n){
+  try{
+    const t=((n.app||n.pkg||'')+' | '+(n.title||'')+' | '+(n.text||'')).replace(/\s+/g,' ').trim();
+    let u=JSON.parse(localStorage.getItem('bk_auto_promo')||'[]');
+    if(t && u.indexOf(t)<0){ u.push(String(t).slice(0,120)); if(u.length>20) u=u.slice(-20); localStorage.setItem('bk_auto_promo',JSON.stringify(u)); }
+  }catch(e){}
+}
+// 运营商/平台的「充值-缴费成功/到账」短信。支付渠道自己的实付通知（微信支付/支付宝）
+// 不算——那是要正常记账的实付金额。
+// ★ 判据设计：必须同时有「充值/缴纳/缴费」+「话费/流量」+「成功/完成/到账」完成语。
+//   错误写法一（v1 初版）：只看「充值…成功」顺序——漏掉「已成功缴纳话费110元」这类
+//   "成功在前、缴纳在后"的运营商措辞。错误写法二：用 v2 方向判定——
+//   「充值」是支出词、「到账」是收入词，打架时 v2 返回 null、v1 误判成 income，
+//   于是一次真实充值支出被记成收入（老毛病的根源）。所以这里必须在解析前认出，
+//   再由 applyCarrierGate 强制 expense + needConfirm。
+function isCarrierRechargeText(s){
+  s=String(s||'');
+  if(/微信支付|支付宝|云闪付|财付通/.test(s)) return false;
+  if(!/(?:充值|缴纳|缴费)/.test(s)) return false;
+  if(!/(?:话费|流量)/.test(s)) return false;
+  return /(?:成功|完成|已到账)/.test(s);
+}
+// 充值到账闸门：永不自动入账；解析器没认出金额时兜底拆一笔待确认。
+// ★ 方向强制为 expense（除非明确写退款/退回）——「到账」字样会诱使
+//   v1 路径判成 income，把支出记成收入；充值成功短信不可能是收入。
+function applyCarrierGate(items, raw, n){
+  const refund = /退款|退回|退货/.test(String(raw||''));
+  const forcedType = refund ? 'income' : 'expense';
+  let out=(items||[]).map(x=>Object.assign({},x,{
+    carrier: 'recharge',
+    needConfirm: true,
+    type: forcedType,
+    category: '话费'
+  }));
+  if(!out.length){
+    const f=findAmounts(String(raw||''));
+    const amt=(f.length&&isFinite(f[0].amt)&&f[0].amt>0)?f[0].amt:null;
+    if(amt!=null){
+      const t0=n.time||Date.now();
+      const note=String(raw||'').replace(/\s+/g,' ').trim().slice(0,40);
+      out=[{amount:amt,type:'expense',category:'话费',account:'',note:note,merchant:'',
+            source:'CARRIER',carrier:'recharge',confidence:0.4,needConfirm:true,time:t0,
+            finger:payFingerprint(note,'',amt,t0)}];
+    }
+  }
+  return out;
+}
+
 function parseNotifFull(n){
 /* [V2-HOOK] */
+  const _rawAll=(n.title||'')+' '+(n.text||'');
+  // ★ 2026-12-24：问卷/优惠营销短信直接拦下 —— 不解析、不入账，原文留在面板可查
+  if(isPromoSpam(_rawAll)){ recordPromoSpam(n); return []; }
+  const _carrier=isCarrierRechargeText(_rawAll);
+  let items=null;
   // ★ v2 分流：开关打开时走新解析器，关掉走旧逻辑
   if (window.PARSE_V2 && typeof parseNoticeV2 === 'function') {
     try {
       const v2items = parseNoticeV2(n);
       if (v2items.length) {
         const t0 = n.time || Date.now();
-        return v2items.map(b => Object.assign({}, b, {
+        items = v2items.map(b => Object.assign({}, b, {
           src: n.app || '',
           time: b.time || t0,
           finger: payFingerprint(b.note || '', b.account, b.amount, b.time || t0),
           _v2: true,
         }, autoBookGate(b)));
       }
-    } catch (e) { console.warn('[v2] 解析失败，回退旧逻辑', e); }
+    } catch (e) { console.warn('[v2] 解析失败，回退旧逻辑', e); items=null; }
   }
-  // 返回数组：一条通知可能合了多笔支付（安卓把2-3条合并成一条），所以输出多笔
-  const time = n.time||Date.now();
-  const raw=(n.title||'')+' '+(n.text||'')+' '+(n.app||'');
-  // 多笔解析
-  const items = parseNotifMulti(n);
-  return items.map((b,i)=>{
-    // 专项资金判定针对"每一笔自身"的文本，且只针对支出(收入如退款/工资/红包应正常记账，账户不敏感)
-    const finger = payFingerprint(b.note||raw, b.account, b.amount, time+i*1000);
-    return Object.assign({}, b,{
-      src:n.app||'', time:time, finger:finger
-    }, autoBookGate(b));
-  });
+  if(items===null){
+    // 返回数组：一条通知可能合了多笔支付（安卓把2-3条合并成一条），所以输出多笔
+    const time = n.time||Date.now();
+    const raw=(n.title||'')+' '+(n.text||'')+' '+(n.app||'');
+    // 多笔解析
+    const parsed = parseNotifMulti(n);
+    items = parsed.map((b,i)=>{
+      // 专项资金判定针对"每一笔自身"的文本，且只针对支出(收入如退款/工资/红包应正常记账，账户不敏感)
+      const finger = payFingerprint(b.note||raw, b.account, b.amount, time+i*1000);
+      return Object.assign({}, b,{
+        src:n.app||'', time:time, finger:finger
+      }, autoBookGate(b));
+    });
+  }
+  // ★ 2026-12-24：运营商充值到账短信 → 一律进待确认，绝不自动入账
+  if(_carrier) items=applyCarrierGate(items, _rawAll, n);
+  return items;
 }
 
 // ── 多笔解析：一条通知拆出多笔独立交易（针对"多条支付合并成一条通知"）──

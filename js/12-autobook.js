@@ -86,21 +86,37 @@ function renderAutoPanel() {
         u.slice(-3).reverse().map(function (x) { return '· ' + String(x).slice(0, 60); }).join('<br>')
       : '';
   }
+  /* ★ 2026-12-24：被拉黑的营销/问卷短信留痕（用户要求：拉黑但不静默丢弃） */
+  var promo = [];
+  try { promo = JSON.parse(localStorage.getItem('bk_auto_promo') || '[]'); } catch (e) {}
+  var pbox = document.getElementById('autoPromo');
+  if (pbox) {
+    pbox.innerHTML = promo.length
+      ? '已拦下的营销/问卷短信 ' + promo.length + ' 条（最新3条）：<br>' +
+        promo.slice(-3).reverse().map(function (x) { return '· ' + String(x).slice(0, 60); }).join('<br>')
+      : '';
+  }
 }
-function toggleAutoOn() {
+async function toggleAutoOn() {
   var on = !autoEnabled();
-  try { localStorage.setItem(AUTO_ON_KEY, on ? '1' : '0'); } catch (e) {}
-  if (on) { try { window.MinisBridge.keepAliveSet(true); } catch (e) {} autoBookkeep(); }
-  else {
+  if (on) {
+    try { localStorage.setItem(AUTO_ON_KEY, '1'); } catch (e) {}
+    try { window.MinisBridge.keepAliveSet(true); } catch (e) {}
+    autoBookkeep();
+  } else {
+    /* ★ 修（2026-12-05）：关闭总开关先征得用户确认 —— 原来误触一下开关，
+       待处理积压立即被 ack，用户连看到那些账的机会都没有。 */
+    var _q = [];
+    try { _q = await readPendingQueue(); } catch (e) {}
+    var _n = (_q || []).filter(function (x) { return x && x.id; }).length;
+    var _msg = '确定关闭自动记账？之后只走手动记账。' +
+      (_n ? ('\n待处理队列里还有 ' + _n + ' 条通知，会被一并清空，再也不会弹出。') : '');
+    var _sure = await confirmBox(_msg);
+    if (!_sure) { renderAutoPanel(); return; }
+    try { localStorage.setItem(AUTO_ON_KEY, '0'); } catch (e) {}
     autoQueue = []; pendingAutoCount = 0;
-    /* 关掉时把队列清空 —— 否则过几天再打开，7 天内的通知会一股脑全灌进来 */
-    (async function () {
-      try {
-        var q = await readPendingQueue();
-        var ids = (q || []).map(function (n) { return n.id; }).filter(Boolean);
-        if (ids.length) ackPending(ids);
-      } catch (e) {}
-    })();
+    var _ids = (_q || []).map(function (x) { return x.id; }).filter(Boolean);
+    if (_ids.length) ackPending(_ids);
   }
   renderAutoPanel();
   toast(on ? '自动记账已打开' : '自动记账已关闭，之后只走手动记账');
@@ -137,7 +153,7 @@ async function autoBookkeep(){
          现在照旧 ack（不重复弹），但把原文留一份，在「自动记账」面板里能看到。 */
       try{
         var _u=JSON.parse(localStorage.getItem('bk_auto_unparsed')||'[]');
-        var _t=((n.pkg||'')+' | '+(n.title||'')+' | '+(n.text||'')).replace(/\s+/g,' ').trim();
+        var _t=((n.app||n.pkg||'')+' | '+(n.title||'')+' | '+(n.text||'')).replace(/\s+/g,' ').trim();
         if(_t && _u.indexOf(_t)<0){ _u.push(_t); if(_u.length>20) _u=_u.slice(-20); localStorage.setItem('bk_auto_unparsed',JSON.stringify(_u)); }
       }catch(e){}
       autoAck.push(nid); continue;
@@ -237,10 +253,39 @@ function showAutoConfirm(){
   const cSel=document.getElementById('autoAcCat');
   cSel.innerHTML='<option value="">选择分类…</option>'+CATS.map(c=>`<option value="${c}" ${c===e.category?'selected':''}>${c}</option>`).join('');
   document.getElementById('autoAcRel').textContent=(e.src||'支付通知')+(e.special&&e.special!=='/^$/'?' ｜ '+e.special:'');
-  document.getElementById('autoAcHint').textContent = !e.account
-    ? '(建议选 微信 或 银行卡 — 日常小额默认从这两处扣)'
-    : (e.amount>AUTO_THRESHOLD?'金额超过 ¥'+AUTO_THRESHOLD+'，请确认账户':'检测到专项资金，请确认账户');
+  // ★ 2026-12-24：运营商充值到账短信 ≠ 扣款通知，给专用裁决提示 + 账本重复排查
+  let _hint;
+  if(e.carrier==='recharge'){
+    const _dup=findCarrierDupTx(e);
+    _hint = _dup
+      ? ('⚠ 疑似重复：近两日账里已有充值「'+String(_dup.note||'').slice(0,16)+' ¥'+Number(_dup.amount).toFixed(2)+'」。第三方平台实付若已记账，直接跳过这条；要补记就把金额改成实付价。')
+      : '这是运营商「充值到账」短信，不是扣款通知。第三方平台充值（有优惠）请把金额改成【实付价】进入账；若实付已由微信/支付宝记过，请跳过这条。';
+    if(!e.account) _hint='(建议选 微信 或 银行卡 — 运营商直充常走银行卡) '+_hint;
+  } else {
+    _hint = !e.account
+      ? '(建议选 微信 或 银行卡 — 日常小额默认从这两处扣)'
+      : (e.amount>AUTO_THRESHOLD?'金额超过 ¥'+AUTO_THRESHOLD+'，请确认账户':'检测到专项资金，请确认账户');
+  }
+  document.getElementById('autoAcHint').textContent=_hint;
   openAutoModal();
+}
+// 找近两日内同属充值的已入账记录（金额最接近者优先），供充值到账条目做重复提示
+function findCarrierDupTx(e){
+  try{
+    const amt=Number(e.amount)||0;
+    let best=null;
+    const all=atx();
+    for(const t of all){
+      if((t.type||'expense')!=='expense') continue;
+      const note=String(t.note||'');
+      if(!/话费|充值|缴费/.test(note)) continue;
+      const tt=new Date(t.time).getTime();
+      if(isNaN(tt)) continue;
+      if(Math.abs(tt-Number(e.time||0))>2*86400000) continue;
+      if(!best || Math.abs(Number(t.amount)-amt)<Math.abs(Number(best.amount)-amt)) best=t;
+    }
+    return best;
+  }catch(err){ return null; }
 }
 let autoHandledPids=new Set();
 function finishAutoConfirms(){

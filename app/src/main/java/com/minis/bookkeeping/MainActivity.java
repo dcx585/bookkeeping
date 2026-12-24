@@ -94,6 +94,20 @@ public class MainActivity extends Activity {
         public String getClipboardText() {
             return readClipboard();
         }
+        // ★ 2026-12-24：14-autodiag.js copyAutoDiag() 调用此方法复制自检报告。
+        //   此前 Java 端漏暴露，真机上静默降级到网页剪贴板 API（部分 WebView 无效）。
+        @JavascriptInterface
+        public void copyText(final String text) {
+            mainHandler.post(new Runnable() { public void run() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("text", text == null ? "" : text));
+                        toast("已复制");
+                    }
+                } catch (Exception e) { toast("复制失败"); }
+            }});
+        }
         @JavascriptInterface
         public void notifyListen(String payload) {
             final String orig = (payload == null) ? "" : payload;
