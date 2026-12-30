@@ -290,6 +290,216 @@ input[type=checkbox]{accent-color:var(--accent)}
 /* 自动记账面板里的开关：别撑满整行 */
 #autoSw, #kaSw{width:74px;min-width:74px;max-width:74px;padding:8px 0;flex:0 0 auto;font-size:13px}
 #autoModal .sheet{max-height:82vh;overflow-y:auto}
+
+/* ── UI 更新（2026-12-30）：现代简洁 + 单手友好 + 深色模式 ──
+   只覆盖样式，不动结构/文案/数据。触控目标 ≥44px，底部操作区毛玻璃。 */
+:root{
+  --bg:#f4f5f7; --surface:#fff; --border:#e6e8ec;
+  --text:#16181d; --text2:#7a7f8a; --text3:#b6bac2;
+  --red:#e5484d; --green:#2f9e63; --gold:#b8943e; --accent:#16181d;
+  --radius:16px; --shadow:0 1px 3px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.05);
+}
+.panel-body{background:rgba(244,245,247,.94)}
+.header .balance{font-size:46px}
+.summary{gap:12px}
+.summary>div{border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.summary>div.inc{background:#e9f6ee;border-color:#d3ecdc}
+.summary>div.exp{background:#fdeeee;border-color:#f8d7d8}
+.tabs{background:rgba(120,128,145,.12);border-radius:100px;padding:4px;gap:2px}
+.tab-btn{flex:1;padding:11px 0;min-height:44px;font-size:14px;border-radius:100px}
+.tab-btn.active{box-shadow:var(--shadow)}
+.tx-list{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:2px 16px;margin-bottom:16px}
+.tx-item{padding:15px 0;min-height:56px}
+.tx-item .del-btn{padding:12px 0 12px 16px}
+.stats-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
+.acct-list{border:none;border-radius:12px}
+.search-bar input{padding:13px 16px;border-radius:100px;min-height:46px}
+.fab{width:60px;height:60px;line-height:60px;font-size:28px;bottom:calc(92px + env(safe-area-inset-bottom));right:18px;box-shadow:0 8px 24px rgba(16,24,40,.22)}
+.bottom-bar{background:rgba(255,255,255,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding-top:10px}
+.bottom-bar button{min-height:46px;border-radius:12px;font-size:13px}
+.sheet{border-radius:24px 24px 0 0}
+.sheet input,.picker-trigger{border-radius:14px;min-height:52px}
+.sheet button.submit,.sheet .cancel-btn{border-radius:14px;min-height:52px}
+.type-switch{border-radius:14px}
+.type-btn{min-height:46px;border-radius:11px}
+.quick-btn{padding:10px 16px;min-height:40px}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#101216;--surface:#1a1d23;--border:#2a2e37;--text:#f2f3f5;--text2:#9aa0ab;--text3:#5c626d;--accent:#f2f3f5}
+  .panel-body{background:rgba(16,18,22,.94)}
+  .summary>div.inc{background:#14261b;border-color:#1e3a29}
+  .summary>div.exp{background:#2b1718;border-color:#422325}
+  .bottom-bar{background:rgba(20,22,27,.85)}
+  .fab{background:#f2f3f5;color:#16181d}
+  .tab-btn.active{background:#f2f3f5;color:#16181d}
+  .sheet button.submit{background:#f2f3f5;color:#16181d}
+  input[type=date],input[type=time]{color-scheme:dark}
+}
+
+/* ── UI 大改（2026-12-30）：渐变余额卡 + 按天分组卡片流水 + 图标化 ──
+   只覆盖样式与展示结构，不动功能入口/文案/数据。 */
+:root{--bg:#eef1f4;--green:#1f9d63;--red:#e5484d;--brand1:#14665a;--brand2:#1f9d63;--brand3:#5cb85c}
+.panel-body{background:rgba(238,241,244,.96)}
+.header,.summary,.tabs{flex-shrink:0}
+.tx-item .title,.tx-item .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header{margin:16px 16px 14px;padding:18px 22px 24px;border-radius:26px;color:#fff;
+  background:linear-gradient(135deg,var(--brand1) 0%,var(--brand2) 58%,var(--brand3) 115%);
+  box-shadow:0 14px 32px rgba(20,102,90,.32);overflow:hidden}
+.header::after{content:'';position:absolute;right:-46px;top:-46px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.14)}
+.header::before{content:'';position:absolute;right:34px;bottom:-72px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.10)}
+.header-top{margin-bottom:20px;position:relative;z-index:1}
+.header .month-row{gap:10px}
+.header .month-row button{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:17px}
+.header .month-label{color:#fff;font-size:16px;font-weight:700;min-width:92px}
+.header .balance-label{text-align:left;color:rgba(255,255,255,.75);font-size:12px;letter-spacing:.14em;position:relative;z-index:1}
+.header .balance{text-align:left;color:#fff;font-size:46px;margin:4px 0 0;position:relative;z-index:1;text-shadow:0 2px 10px rgba(0,0,0,.12)}
+/* 收入/支出并排卡 */
+.summary{gap:12px;margin-bottom:14px}
+.summary>div{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow)}
+.summary>div.inc,.summary>div.exp{background:var(--surface);border-color:var(--border)}
+.summary .s-label{font-size:12px;font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:6px}
+.summary .s-label::before{content:'';width:8px;height:8px;border-radius:50%}
+.summary .inc .s-label{color:var(--text2)} .summary .inc .s-label::before{background:var(--green)}
+.summary .exp .s-label{color:var(--text2)} .summary .exp .s-label::before{background:var(--red)}
+.summary .s-val{font-size:23px;margin-top:4px}
+.summary .inc .s-val{color:var(--green)} .summary .exp .s-val{color:var(--red)}
+/* 分段标签 */
+.tabs{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:6px}
+.tab-btn{color:var(--text2);font-weight:600}
+.tab-btn.active{background:linear-gradient(135deg,var(--brand1),var(--brand2));color:#fff;box-shadow:0 6px 16px rgba(31,157,99,.35)}
+/* 按天分组卡片流水 */
+.tx-list{background:transparent;border:none;box-shadow:none;padding:0;margin-bottom:18px}
+.tx-day{display:flex;justify-content:space-between;align-items:baseline;padding:16px 4px 9px;font-size:13px;font-weight:700;color:var(--text)}
+.tx-day-net{font-size:12px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums}
+.tx-item{background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);
+  padding:13px 14px;margin-bottom:10px;min-height:64px;gap:12px}
+.tx-item:last-child{border-bottom:1px solid var(--border)}
+.tx-icon{width:40px;height:40px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--text2)}
+.tx-item .title{font-size:15px;font-weight:600}
+.tx-item .meta{font-size:12px;margin-top:2px}
+.tx-item .amount{font-size:16px;margin-left:8px}
+.tx-item .del-btn{padding:10px 2px 10px 10px;font-size:16px}
+.empty-state{background:var(--surface);border:1px dashed var(--border);border-radius:18px;margin-top:14px}
+/* 统计区 */
+.stats-section{border-radius:20px;padding:18px;margin-bottom:14px}
+.stats-section h3{font-size:13px;font-weight:700;color:var(--text);letter-spacing:.02em;text-transform:none;margin-bottom:6px}
+.cat-row{padding:11px 0;gap:12px}
+.cat-icon{width:38px;height:38px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--text2)}
+.cat-name{font-size:15px;font-weight:600}
+.cat-pct{font-size:12px;color:var(--text2);margin-top:1px}
+.cat-amount{font-size:15px}
+.cat-bar-wrap{height:8px;border-radius:100px;margin:2px 0 8px 54px}
+.cat-wrapper{border-bottom:1px solid var(--border)}
+.budget-vs-row{padding:13px 0}
+.quick-btn{border-radius:100px;font-weight:600;color:var(--text)}
+.acct-item{padding:15px 16px}
+/* FAB + 悬浮底栏 */
+.fab{background:linear-gradient(135deg,var(--brand1),var(--brand2));width:64px;height:64px;line-height:64px;font-size:30px;
+  bottom:calc(104px + env(safe-area-inset-bottom));box-shadow:0 12px 28px rgba(31,157,99,.42)}
+.bottom-bar{left:16px;right:16px;transform:none;width:auto;max-width:388px;margin:0 auto;
+  bottom:calc(14px + env(safe-area-inset-bottom));border:1px solid var(--border);border-radius:22px;
+  padding:8px;box-shadow:0 12px 32px rgba(16,24,40,.16)}
+.bottom-bar button{border:none;background:transparent;min-height:48px;border-radius:16px;font-size:13px;font-weight:600}
+.bottom-bar button:active{background:rgba(31,157,99,.12)}
+.bottom-bar button:nth-child(1)::before{content:'🔍 '}
+.bottom-bar button:nth-child(2)::before{content:'💳 '}
+.bottom-bar button:nth-child(3)::before{content:'☰ '}
+.panel-body{padding-bottom:110px}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0e1013}
+  .panel-body{background:rgba(14,16,19,.96)}
+  .header{box-shadow:0 14px 32px rgba(0,0,0,.5)}
+  .tab-btn.active{background:linear-gradient(135deg,var(--brand1),var(--brand2));color:#fff}
+  .fab{background:linear-gradient(135deg,var(--brand1),var(--brand2));color:#fff}
+  .bottom-bar{background:rgba(26,29,35,.9)}
+  .summary>div.inc,.summary>div.exp{background:var(--surface)}
+}
+
+/* ── UI 加强 v3（2026-12-30）：za-flow「资金锚点」+ shadcn 设计语言 ──
+   一个数字镇屏 / 强调色只做结论色 / 零阴影明度分层 / 胶囊答案列 /
+   动效快而不弹；shadcn 式中性 token、统一圆角、焦点环。只覆盖样式。 */
+:root{--bg:#f4f4f2;--surface:#ffffff;--border:#e4e4e0;--text:#18181b;--text2:#5f5f66;--text3:#a1a1aa;
+  --green:#15803d;--red:#dc2626;--radius:16px;--ring:rgba(21,128,61,.35)}
+.panel-body{background:rgba(244,244,242,.97)}
+/* 余额锚点：白卡 + 墨色大数字，绿只留给结论 */
+.header{background:var(--surface);color:var(--text);border:1px solid var(--border);
+  border-radius:var(--radius);box-shadow:none;padding:20px 22px 22px}
+.header::before,.header::after{display:none}
+.header .month-row button{background:#f0f0ec;color:var(--text2)}
+.header .month-label{color:var(--text);font-size:15px}
+.header .balance-label{color:var(--text2);letter-spacing:.12em}
+.header .balance{color:var(--text);font-size:52px;font-weight:800;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;text-shadow:none;font-style:normal;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.summary .s-val,.tx-item .amount,.cat-amount{font-style:normal;font-family:inherit}
+/* 收入/支出：明度分层零阴影，金额降一档 */
+.summary>div{border-radius:var(--radius);box-shadow:none;background:var(--surface)}
+.summary .s-val{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+/* 分段标签 shadcn 式：浅底轨道 + 白色激活块 */
+.tabs{background:#ebebe7;border:none;box-shadow:none;border-radius:100px;padding:4px}
+.tab-btn{border-radius:100px}
+.tab-btn.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.10)}
+/* 流水卡：零阴影，靠明度与边框分层 */
+.tx-item{border-radius:var(--radius);box-shadow:none}
+.tx-icon{border-radius:12px}
+.tx-item .amount{font-variant-numeric:tabular-nums;font-weight:700}
+.tx-day-net{background:#ebebe7;border-radius:100px;padding:2px 10px;color:var(--text2)}
+.auto-tag{border-radius:100px;padding:1px 8px}
+/* 统计：进度条中性墨色，占比胶囊化 */
+.stats-section{border-radius:var(--radius);box-shadow:none;border:1px solid var(--border)}
+.cat-bar-wrap{background:#ebebe7;height:6px}
+.cat-bar-wrap .fill{background:var(--text)!important}
+.cat-pct{background:#ebebe7;border-radius:100px;padding:1px 8px;display:inline-block}
+.budget-vs-row .bv-diff{border-radius:100px;padding:2px 10px;font-weight:700}
+.budget-vs-row .bv-diff.over{background:rgba(220,38,38,.10)}
+.budget-vs-row .bv-diff.under{background:rgba(21,128,61,.10)}
+/* FAB 是唯一大面积强调色；底栏保留阴影（弹层级） */
+.fab{background:var(--green);box-shadow:0 10px 24px rgba(21,128,61,.35)}
+.bottom-bar{border-radius:20px}
+.sheet{border-radius:20px 20px 0 0}
+.sheet input,.sheet select,.picker-trigger{border-radius:12px}
+.sheet input:focus,.sheet select:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--ring)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.sheet button.submit{background:var(--green);border-radius:12px}
+/* 动效快而不弹 + 尊重减动效 */
+.tx-item{animation:zaIn .32s cubic-bezier(.33,.68,.12,1.02) both}
+@keyframes zaIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.tx-item{animation:none}*{transition:none!important}}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#101012;--surface:#1c1c1f;--border:#2c2c30;--text:#f4f4f5;--text2:#a1a1aa;--text3:#63636b;
+    --green:#4ade80;--red:#f87171}
+  .panel-body{background:rgba(16,16,18,.97)}
+  .header{background:var(--surface);box-shadow:none}
+  .header .month-row button{background:#2a2a2e;color:var(--text2)}
+  .tabs{background:#26262a}
+  .tab-btn.active{background:#3a3a40;color:var(--text)}
+  .tx-day-net,.cat-pct{background:#2a2a2e}
+  .cat-bar-wrap{background:#2a2a2e}
+  .fab{background:#16a34a;color:#fff}
+  .sheet button.submit{background:#16a34a;color:#fff}
+}
+
+/* ── 底部导航 v4（2026-12-30）：借鉴夏夏的AI灵感动效库第37期
+   01伸缩标签 + 10墨滴相连 + 02浮岛让位，MIT协议
+   https://github.com/xiaxia-motion/xiaxia-motion-library notes/note-37.md
+   真实按钮+CSS实现，克制版：墨色指示、快而不弹。 */
+/* 01+10：选中标签伸缩展开，墨滴底色相连滑动感 */
+.tabs{gap:2px}
+.tabs .tab-btn{flex:1;transition:flex .38s cubic-bezier(.33,.68,.12,1),background .25s,color .25s,transform .18s}
+.tabs .tab-btn.active{flex:1.45;background:var(--text);color:var(--surface);box-shadow:none;font-weight:700}
+.tabs .tab-btn:active{transform:scale(.96)}
+/* 02：底栏按键浮起让位，按下下沉、松手回弹 */
+.bottom-bar button{transition:transform .22s cubic-bezier(.34,1.4,.4,1),background .2s,color .2s}
+.bottom-bar button:active{transform:translateY(2px) scale(.97);background:#ebebe7}
+.fab{transition:transform .25s cubic-bezier(.34,1.4,.4,1),box-shadow .25s}
+.fab:active{transform:translateY(2px) scale(.94)}
+@media (prefers-color-scheme:dark){
+  .tabs .tab-btn.active{background:#f4f4f5;color:#101012}
+  .bottom-bar button:active{background:#2a2a2e}
+}
+@media (prefers-reduced-motion:reduce){
+  .tabs .tab-btn,.bottom-bar button,.fab{transition:none}
+  .tabs .tab-btn.active{flex:1}
+}
 </style>
 </head>
 <body>

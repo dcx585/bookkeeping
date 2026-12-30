@@ -158,6 +158,7 @@ const INCOMING_PATTERNS = [
   /已收款/,
   /收款[^，。|]{0,12}存入/,
   /收款成功/,
+  /收款[^，。|]{0,8}到账/,
   /已收下/,
 ];
 
@@ -196,7 +197,10 @@ function detectDirection(text, source) {
     .replace(/支付宝/g, '【第三方】')
     .replace(/微信支付/g, '【第三方】')
     .replace(/云闪付/g, '【第三方】')
-    .replace(/财付通/g, '【第三方】');
+    .replace(/财付通/g, '【第三方】')
+    // 「付款方：李四」「收款方：美团」只是字段名，不是方向词——
+    // 不洗掉的话「收款到账¥50，付款方李四」收支词打架被判支出/放弃
+    .replace(/付款方|收款方|付款人|收款人/g, '【对方】');
 
   const hasIncome  = INCOME_WORDS.some(w => cleaned.includes(w));
   const hasExpense = EXPENSE_WORDS.some(w => cleaned.includes(w));
@@ -361,9 +365,9 @@ function findAllAnchoredAmounts(text, source) {
       if (++guard > 500) break;                 // 兜底：绝不死循环
       const cents = toCents(m[1]);
       if (cents != null) {
-        // 排除余额类（"余额 1000.00元"不是交易金额）
-        const before = text.slice(Math.max(0, m.index - 6), m.index);
-        if (!/余额|剩余|结余|可用/.test(before)) {
+        // 排除余额/优惠类（"余额1000元""立减5元""额度50000元"不是交易金额）
+        const before = text.slice(Math.max(0, m.index - 8), m.index);
+        if (!/余额(?!宝)|剩余|结余|可用|立减|优惠|额度|积分/.test(before)) {
           out.push({ cents, pos: m.index, rule });
         }
       }

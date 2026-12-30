@@ -17,6 +17,10 @@ function fm(m){const[y,mo]=m.split('-');return y+'年'+parseInt(mo)+'月'}
 function pm(){const[y,m]=cm.split('-').map(Number);cm=m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`;ra()}
 function nm(){const[y,m]=cm.split('-').map(Number);cm=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`;ra()}
 
+// ── 分类标识（2026-12-30 Susan 要求关掉图案）：分类首字，纯展示 ──
+function catIcon(t){if(t&&t.type==='transfer')return '转';const c=((t&&t.category)||'其他').split('/')[0];return c.charAt(0)||'其'}
+function dayLabel(d){const now=new Date(),y=new Date(now);y.setDate(now.getDate()-1);const k=x=>x.getFullYear()+'-'+x.getMonth()+'-'+x.getDate();if(k(d)===k(now))return '今天';if(k(d)===k(y))return '昨天';return (d.getMonth()+1)+'月'+d.getDate()+'日 '+'周'+'日一二三四五六'[d.getDay()]}
+
 function rtx(){
   const tx=mtx(),l=document.getElementById('txList');
   if(cv!=='tx'){l.style.display='none';return}
@@ -39,6 +43,9 @@ function rtx(){
       }
     });
   }
+  // 按天分组：每天一个小标题 + 当日净额
+  const dayNet={};f.forEach(t=>{const d=new Date(t.time),k=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();dayNet[k]=(dayNet[k]||0)+(t.type==='income'?t.amount:t.type==='expense'?-t.amount:0)});
+  let lastDay='';
   l.innerHTML=!f.length?(sq?'<div class="empty-state">没有匹配"'+sq+'"</div>':'<div class="empty-state">本月暂无记录<br>点 + 开始记账</div>'):f.map((t,i)=>{
     const isE=t.type==='expense',isI=t.type==='income',isT=t.type==='transfer';
     let sign=isE?'−':isI?'+':'⇄';const d=new Date(t.time);
@@ -55,7 +62,12 @@ function rtx(){
         balHtml=`<div class="meta" style="color:var(--text3)">该账户余额 ¥${((b.acc!=null?b.acc:0)).toFixed(2)}</div>`;
       }
     }
-    return `<div class="tx-item" style="animation-delay:${i*55}ms" onclick="editTx('${t.id}')">
+    const dk=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+    let dayHtml='';
+    if(dk!==lastDay){lastDay=dk;const net=dayNet[dk]||0;dayHtml=`<div class="tx-day"><span>${dayLabel(d)}</span><span class="tx-day-net">${net>=0?'+':'−'}¥${Math.abs(net).toFixed(2)}</span></div>`}
+    const col=cc(isT?'其他':(t.category||'其他'));
+    return dayHtml+`<div class="tx-item" style="animation-delay:${Math.min(i,12)*40}ms" onclick="editTx('${t.id}')">
+      <div class="tx-icon" style="background:color-mix(in srgb,${col} 15%,transparent)">${catIcon(t)}</div>
       <div class="info"><div class="title">${t.note||(isT?'转账':isE?'支出':'收入')}${isT&&t.fee?`<span style="font-size:11px;color:var(--text3)"> 手续费 ¥${t.fee.toFixed(2)}(${t.feePayer==='to'?'转入方付':'转出方付'})</span>`:''}${t.auto?'<span class="auto-tag">自动</span>':''}${t.instGroup?`<span class="auto-tag" style="color:var(--gold)">分期${t.instIdx}/${t.instTotal}</span>`:''}</div><div class="meta">${when} · ${isT?t.from+' → '+t.to:[t.account,t.category].filter(Boolean).join(' · ')}</div>${balHtml}</div>
       <div class="amount ${isE?'exp':isI?'inc':''}" style="${isT?'color:var(--gold)':''}">${sign}¥${t.amount.toFixed(2)}</div>
       <div class="del-btn" onclick="event.stopPropagation();delTx('${t.id}')">×</div>
@@ -76,7 +88,7 @@ function rss(){
   const tx=mtx().filter(t=>t.type==='expense'),cs={};
   tx.forEach(t=>{const c=t.category||'其他';cs[c]=Math.round(((cs[c]||0)+t.amount)*100)/100});
   const es=Object.entries(cs).sort((a,b)=>b[1]-a[1]),tot=es.reduce((s,e)=>s+e[1],0);
-  document.getElementById('catRows').innerHTML=!es.length?'<div class="empty-state" style="padding:24px 0">本月无支出</div>':es.map((e,i)=>`<div class="cat-wrapper"><div class="cat-row" style="animation-delay:${i*100}ms"><div class="cat-dot" style="background:${cc(e[0])}"></div><div class="cat-info"><div class="cat-name">${e[0]}</div></div><div class="cat-amount">¥${e[1].toFixed(2)}</div></div><div class="cat-bar-wrap"><div class="fill" style="width:${tot>0?(e[1]/tot*100).toFixed(1):0}%;background:${cc(e[0])}"></div></div></div>`).join('');
+  document.getElementById('catRows').innerHTML=!es.length?'<div class="empty-state" style="padding:24px 0">本月无支出</div>':es.map((e,i)=>`<div class="cat-wrapper"><div class="cat-row" style="animation-delay:${i*100}ms"><div class="cat-icon" style="background:color-mix(in srgb,${cc(e[0])} 15%,transparent)">${e[0].split('/')[0].charAt(0)||'其'}</div><div class="cat-info"><div class="cat-name">${e[0]}</div><div class="cat-pct">占 ${(tot>0?(e[1]/tot*100):0).toFixed(1)}%</div></div><div class="cat-amount">¥${e[1].toFixed(2)}</div></div><div class="cat-bar-wrap"><div class="fill" style="width:${tot>0?(e[1]/tot*100).toFixed(1):0}%;background:${cc(e[0])}"></div></div></div>`).join('');
 
   // Budget vs actual
   const b=gb(),sp={};

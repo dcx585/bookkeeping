@@ -17,6 +17,7 @@ const runs = [
   ['充值到账闸门 + 营销短信拉黑', 'carrier_promo_test.js'],
   ['充值/营销回归（用户亲历错账锁死）', 'carrier_regress.js'],
   ['手续费可取消 + 编辑转账不重复加钱', 'fee_edit_test.js'],
+  ['误记/漏记回归（垃圾短信闸门+方向）', 'spam_leak_test.js'],
 ];
 
 let failed = 0;

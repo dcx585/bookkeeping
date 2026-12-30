@@ -307,8 +307,13 @@ public class NotificationReaderService extends NotificationListenerService {
           + "|(\\d+(\\.\\d{1,2})?)"     // 裸数字也算（15.80 / 32.50）
         ).matcher(s).find();
         if (!hasAmt) return false;
+        // 验证码类永远不是交易（带「支付」字样的验证码短信曾混进队列）
+        if (Pattern.compile("\u9a8c\u8bc1\u7801|\u6821\u9a8c\u7801|\u52a8\u6001\u7801|\u53d6\u4ef6\u7801").matcher(s).find()) return false;
         return Pattern.compile(
             "\u652f\u4ed8|\u6d88\u8d39|\u652f\u51fa|\u6536\u5165|\u5230\u8d26|\u6263\u6b3e|\u9000\u6b3e|\u8f6c\u8d26|\u6536\u6b3e|\u5165\u8d26|\u4ea4\u6613|\u4f59\u989d|\u4ed8\u6b3e|\u94f6\u884c\u5361|\u50a8\u84c4\u5361|\u4fe1\u7528\u5361|\u82b1\u5457|\u8fd8\u6b3e"
+            // ★ 2026-12-30 补漏：红包/缴费/充值/工资/收益/代扣等没有上面任何词，
+            //   这类真支付曾在粗筛就被丢弃（漏记）。粗筛宁宽勿严，精判在 JS。
+            + "|\u7ea2\u5305|\u7f34\u8d39|\u5145\u503c|\u5de5\u8d44|\u6536\u76ca|\u5b58\u5165|\u8f6c\u5165|\u8f6c\u51fa|\u4ee3\u6263|\u5feb\u6377\u652f\u4ed8|\u5b9e\u4ed8|\u5c3e\u53f7"
         ).matcher(s).find();
     }
 
@@ -339,7 +344,10 @@ public class NotificationReaderService extends NotificationListenerService {
             evSet(dir, "lastA11yApp", pkg == null ? "" : pkg);
             if (!isPay) { evRecordFiltered(dir, pkg, title, fulltext); return; }
             evInc(dir, "a11yPay", "lastA11yPayTs");
-            String nkey = pkg + "|a11y|" + hash(title + "\u0001" + fulltext);
+            // ★ 2026-12-30：nkey 加 10 分钟时间桶。原来无障碍通道只有内容哈希，
+            //   seen 保留 7 天——同一句「已支付¥4.85」一周内再消费一次会被永久拦下漏记。
+            String nkey = pkg + "|a11y|" + hash(title + "\u0001" + fulltext)
+                    + "|" + (System.currentTimeMillis() / 600000L);
             if (queueHasNkey(dir, nkey)) return;
             String id = java.util.UUID.randomUUID().toString().substring(0, 8)
                       + "_" + System.currentTimeMillis();
@@ -442,16 +450,30 @@ public class NotificationReaderService extends NotificationListenerService {
         String textLines = str(n.extras.getCharSequence("android.textLines"));
         String sub = str(n.extras.getCharSequence("android.subText"));
         String sum = str(n.extras.getCharSequence("android.summaryText"));
-        String fulltext = (textLines + " " + text + " " + big + " " + sub + " " + sum).trim();
+        // ★ 2026-12-30：字段去重。text/bigText/textLines 常是同一句话的三种形态，
+        //   原来全拼在一起，金额出现两三遍，JS 拆成多笔再靠指纹去重——
+        //   真·两笔同额合并通知会被一起吞掉。只保留互不包含的字段。
+        StringBuilder fb = new StringBuilder();
+        for (String part : new String[]{big, text, textLines, sub, sum}) {
+            String p = part == null ? "" : part.trim();
+            if (p.isEmpty()) continue;
+            if (fb.indexOf(p) >= 0) continue;
+            if (p.contains(fb.toString().trim()) && fb.length() > 0) fb.setLength(0);
+            if (fb.length() > 0) fb.append(' ');
+            fb.append(p);
+        }
+        String fulltext = fb.toString().trim();
         String combined = title + " " + fulltext;
         if (combined.trim().isEmpty()) return;
         File dir = getFilesDir();
         boolean isPay = looksLikePayment(title, fulltext);
         evRecordNotif(dir, sbn.getPackageName(), isPay);   // 硬证据：确实收到过
         if (!isPay) { evRecordFiltered(dir, sbn.getPackageName(), title, fulltext); return; }
-        // 唯一键 = 包名 | 通知id | 内容哈希。
+        // 唯一键 = 包名 | 通知id | 内容哈希 | 10分钟时间桶。
         // 只用 package|id 会被固定 id 的支付通知永久拦死（"第一条能记、之后全不来"）。
-        String nkey = sbn.getPackageName() + "|" + sbn.getId() + "|" + hash(title + "\u0001" + fulltext);
+        // 时间桶：同一通知更新/移除重报在桶内去重；隔天同文案同金额的真消费不再被 seen 拦 7 天。
+        String nkey = sbn.getPackageName() + "|" + sbn.getId() + "|" + hash(title + "\u0001" + fulltext)
+                + "|" + (System.currentTimeMillis() / 600000L);
         if (queueHasNkey(dir, nkey)) return;
         String id = java.util.UUID.randomUUID().toString().substring(0, 8)
                   + "_" + System.currentTimeMillis();
