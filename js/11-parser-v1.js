@@ -13,7 +13,7 @@ function isNonTxNotice(s){
   // 未来才发生的扣款/还款/到账不是已发生的交易（即使带「已成功订购」也要拦）
   if(/(?:将于|将在|预计|待还|应还日期|下月|明日|明天).{0,16}(?:扣款|还款|到账|缴费|支付)/.test(s)) return true;
   if(/账单已生成|本期应还|最低还款额|还款提醒|账单提醒/.test(s)
-     && !/还款成功|已还款|扣款成功|已扣款/.test(s)) return true;
+     && !/还款成功|已还款|扣款成功|已扣款|已支付|支付成功/.test(s)) return true;
   // 额度告知不是钱动了
   if(/额度(?:已)?(?:提升|调整|恢复)|提额|可用额度|授信额度|临时额度/.test(s)
      && !/已支付|已扣款|已消费|支付成功|扣款成功|消费成功|已支出/.test(s)) return true;
@@ -75,7 +75,14 @@ function parseNotifFull(n){
 /* [V2-HOOK] */
   const _rawAll=(n.title||'')+' '+(n.text||'');
   // ★ 2026-12-24：问卷/优惠营销短信直接拦下 —— 不解析、不入账，原文留在面板可查
-  if(isPromoSpam(_rawAll) || isNonTxNotice(_rawAll)){ recordPromoSpam(n); return []; }
+  // ★ 2026-12-31：但微信/支付宝支付通知常带营销尾巴（「支付成功¥128 领取优惠券」），
+  //   整条拉黑会把真·大额支付吞掉（不弹确认、只在待处理留手填条）。
+  //   有明确完成语+金额时不拦，营销尾巴由金额锚点自然忽略；纯营销仍拦。
+  // 「支付成功后可领取…」是假设语气不是已完成交易，负向断言排除
+  const _donePay=/已支付|支付成功(?!后)|付款成功(?!后)|已付款|成功付款|已扣款|扣款成功|收款成功|已收款|转账成功|已转账/.test(_rawAll)
+    && findAmounts(_rawAll).length>0;
+  // 非交易闸门(未来扣款/验证码/账单提醒)不因完成语豁免——营销短信常借完成语混入
+  if(isNonTxNotice(_rawAll) || (!_donePay && isPromoSpam(_rawAll))){ recordPromoSpam(n); return []; }
   const _carrier=isCarrierRechargeText(_rawAll);
   let items=null;
   // ★ v2 分流：开关打开时走新解析器，关掉走旧逻辑
@@ -189,7 +196,7 @@ function parseNotifMulti(n){
   const raw=(n.title||'')+' '+(n.text||'')+' '+(n.app||'');
   let parentAcc='';
   if(/支付宝/.test(raw)) parentAcc='支付宝';
-  else if(/微信|财付通/.test(raw)) parentAcc='微信';
+  else if(/微信|财付通|com\.tencent\.mm/.test(raw)) parentAcc='微信';
   else if(/银行卡|银行|招商|工商|建设|农业|中国银行/.test(raw)) parentAcc='银行卡';
   const appRe=n.app?new RegExp(n.app.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'):null;
   let parts=raw.split(/[\n\r；;。！]+/).map(p=>p.trim()).filter(Boolean);

@@ -132,7 +132,52 @@ function askBatteryWaiver() {
   try { window.MinisBridge.askBatteryWhitelist(); } catch (e) { toast('这条要装到手机上才有效'); }
 }
 
-async function autoBookkeep(){
+/* ★ 2026-12-31：大额只躺待处理、不自动弹的根因 —— autoBookkeep 只读【通知队列】，
+   待处理框(doImportScan)却读【通知+短信】。银行大额走短信时永远进不了 confirmItems，
+   只能在待处理里躺着。这里补一条：扫描近 7 天短信，大额(>阈值)未处理条目
+   直接构造成 confirm item 弹确认框。只收大额，避免小额支付宝等积压把弹框刷屏；
+   与通知版同笔(同指纹/同额同类型10分钟内)去重，通知版优先。
+   确认/跳过后 markHandled(boxKey)，否则每轮轮询都会重弹。 */
+let __lastSmsScan=0;
+function collectSmsConfirmItems(existing){
+  const out=[];
+  try{
+    if(!(window.MinisBridge && typeof window.MinisBridge.readSms==='function')) return out;
+    let smsArr=[];
+    try{ smsArr=JSON.parse(window.MinisBridge.readSms()||'[]'); }catch(e){ smsArr=[]; }
+    if(!Array.isArray(smsArr)) return out;
+    const handled=loadHandled();
+    const cut=Date.now()-IMP_TTL;
+    // 只与通知版去重；两条不同短信同额(双胞胎消费)不能互吞
+    const dupOf=(e)=> (existing||[]).some(it=>{
+      const o=it.entry||it;
+      if(o.finger && e.finger && o.finger===e.finger) return true;
+      const ot=Number(o._smsDate||o._time||o.time||0), et=Number(e._smsDate||e.time||0);
+      return Math.abs(Number(o.amount)-Number(e.amount))<0.005
+        && (o.type||'expense')===(e.type||'expense')
+        && ot && et && Math.abs(ot-et)<=10*60*1000;
+    });
+    for(const s of smsArr){
+      if(!s.date || s.date<cut) continue;
+      const key=smsKey(s);
+      if(handled.has(key)) continue;
+      if(!looksLikePaymentText(s.body||'')) continue;
+      let parsed=[];
+      try{ parsed=parseNotifFull({title:'',text:s.body||'',app:s.address||'',time:s.date}); }catch(e){ parsed=[]; }
+      for(const p of parsed){
+        if(!(Number(p.amount)>AUTO_THRESHOLD)) continue;   // 只自动弹大额
+        const e=Object.assign({},p,{src:p.src||'短信',_src:'sms',_boxKey:key,_smsDate:s.date,time:p.time||s.date});
+        if(isAlreadyBooked(e)) continue;
+        if(dupOf(e)) continue;
+        if(out.some(it=>it.boxKey===key && Math.abs(it.entry.amount-e.amount)<0.005 && it.entry.type===e.type)) continue;
+        out.push({pid:null, entry:e, boxKey:key, dismissOnSkip:true, fromSms:true});
+      }
+    }
+  }catch(e){ console.warn('[auto] 短信大额扫描异常', e); }
+  return out;
+}
+
+async function autoBookkeep(forceSms){
   if(!autoEnabled()) return;
   if(autoRunning) return; autoRunning=true;
   try{
@@ -184,6 +229,11 @@ async function autoBookkeep(){
     else if(!anyAuto && !anyConfirm && es.length) autoAck.push(nid);
   }
   stx(tx);
+  /* 短信大额补弹：前台/启动(forceSms)立即扫；轮询时 15 秒扫一次(readSms 要查短信库，别每5秒砸) */
+  if(forceSms || Date.now()-__lastSmsScan>=15000){
+    __lastSmsScan=Date.now();
+    confirmItems=confirmItems.concat(collectSmsConfirmItems(confirmItems));
+  }
   window.__autoLastRun = Date.now();      // 自检用：最近一次跑自动记账是什么时候
   window.__autoLastCount = confirmItems.length;
   if(autoN>0){ ra(); pendingAutoCount+=autoN; appendAutoLog(autoLog); }
@@ -193,10 +243,12 @@ async function autoBookkeep(){
        用户正在填的金额/账户每 5 秒被清空一次。现在弹框开着就只补充新条目，
        绝不重置正在进行的确认流程。 */
     const _acModal=document.getElementById('autoConfirmModal');
-    const _acOpen=_acModal&&_acModal.classList.contains('show');
+    /* modal 挂着 show 但队列已空/越界 = 卡死状态，此时只追加不重弹会永远不弹，先复位 */
+    let _acOpen=_acModal&&_acModal.classList.contains('show');
+    if(_acOpen && !(autoQueue.length && autoIdx<autoQueue.length)){ closeAutoModal(); _acOpen=false; }
     if(_acOpen){
-      const _have=new Set(autoQueue.map(it=>it.pid));
-      confirmItems.forEach(it=>{ if(!_have.has(it.pid)) autoQueue.push(it); });
+      const _have=new Set(autoQueue.map(it=>it.boxKey||it.pid));
+      confirmItems.forEach(it=>{ const k=it.boxKey||it.pid; if(k&&!_have.has(k)){ autoQueue.push(it); _have.add(k); } });
     } else {
       autoQueue=confirmItems; autoIdx=0;
       setTimeout(()=>showAutoConfirm(),150);
@@ -287,13 +339,17 @@ function findCarrierDupTx(e){
     return best;
   }catch(err){ return null; }
 }
-let autoHandledPids=new Set();
+let autoHandledPids=new Set(), autoHandledBoxKeys=new Set();
 function finishAutoConfirms(){
   if(autoHandledPids.size){ ackPending([...autoHandledPids]); autoHandledPids=new Set(); }
+  /* 短信条目没有原生队列可 ack，靠已处理集合防重弹/防回待处理框 */
+  if(autoHandledBoxKeys.size){ markHandled([...autoHandledBoxKeys]); autoHandledBoxKeys=new Set(); }
 }
 function autoConfirmSkip(){
   const it=autoQueue[autoIdx];
-  if(it) autoHandledPids.add(it.pid);
+  if(it&&it.pid) autoHandledPids.add(it.pid);
+  /* 自动弹的短信大额跳过=不再弹(dismissOnSkip)；从待处理框点开的跳过则留在框里 */
+  if(it&&it.boxKey&&it.dismissOnSkip){ autoHandledBoxKeys.add(it.boxKey); markHandled([it.boxKey]); } // 即时持久化，防杀进程后重弹
   autoIdx++;
   if(autoIdx<autoQueue.length) showAutoConfirm();
   else { closeAutoModal(); autoQueue=[]; finishAutoConfirms(); ts('已跳过待确认项'); }
@@ -309,7 +365,13 @@ function autoConfirmSave(){
   const tx=atx();
   tx.push(makeTx(e,{amount:amt,account:acct,category:cat||'其他',note:note}));
   stx(tx);ra();
-  autoHandledPids.add(it.pid);
+  if(it.pid) autoHandledPids.add(it.pid);
+  if(it.boxKey){ autoHandledBoxKeys.add(it.boxKey); markHandled([it.boxKey]); } // 即时持久化，防杀进程后重弹/重复入账
+  /* 从待处理框点开的：入账后从框里移除并刷新(框还在确认框下面开着) */
+  if(it.impRef && typeof impTx!=='undefined'){
+    const _i=impTx.indexOf(it.impRef);
+    if(_i>=0){ impTx.splice(_i,1); if(typeof renderImpList==='function') renderImpList(); }
+  }
   autoIdx++;
   if(autoIdx<autoQueue.length) showAutoConfirm(); else { closeAutoModal(); autoQueue=[]; finishAutoConfirms(); ts('已入账待确认项'); }
 }

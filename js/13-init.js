@@ -26,8 +26,8 @@ ra();
   }catch(e){}
   // 1) 页面加载后立即尝试（等 bridge 就绪，最长重试10次×300ms）
   (function tryImmediate(){
-    if(bridgeOK()){ autoBookkeep(); }
-    else if(!window.__abInit){ window.__abInit=0; const t=setInterval(()=>{ window.__abInit++; if(bridgeOK()||window.__abInit>10){ clearInterval(t); if(bridgeOK()) autoBookkeep(); } },300); }
+    if(bridgeOK()){ autoBookkeep(true); }
+    else if(!window.__abInit){ window.__abInit=0; const t=setInterval(()=>{ window.__abInit++; if(bridgeOK()||window.__abInit>10){ clearInterval(t); if(bridgeOK()) autoBookkeep(true); } },300); }
   })();
   // 2) 页面可见时每 5 秒轮询处理新通知（fingerprint 判重 + autoRunning 锁防重复）
   let pollTimer=null;
@@ -67,8 +67,8 @@ ra();
       }
     }catch(e){}
   }
-  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && bridgeOK()){ startPoll(); ensureNotifAlive(); autoBookkeep(); } });
-  window.addEventListener('focus',()=>{ if(bridgeOK()){ ensureNotifAlive(); autoBookkeep(); } });
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && bridgeOK()){ startPoll(); ensureNotifAlive(); autoBookkeep(true); } });
+  window.addEventListener('focus',()=>{ if(bridgeOK()){ ensureNotifAlive(); autoBookkeep(true); } });
 })();
 /* 全屏：2026-11-07 用户要求删掉（做成 APK 之后由原生控制，这个按钮没用）。
    lockOrientation 留着 —— 它管的是「别横过来」和「回到前台重新锁竖屏」。 */

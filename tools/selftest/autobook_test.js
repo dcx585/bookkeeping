@@ -47,7 +47,7 @@ t('A2 小额·银行卡·普通消费 → 自动入账', () => {
   eq(Z.autoBookGate({ amount: 20, type: 'expense', account: '银行卡', note: '消费' }).needConfirm, false);
 });
 t('A3 恰好等于阈值 → 自动入账（≤ 是自动）', () => {
-  eq(Z.autoBookGate({ amount: TH, type: 'expense', account: '微信', note: '普通' }).needConfirm, false);
+  eq(Z.autoBookGate({ amount: TH, type: 'expense', account: '微信', note: '微信支付 普通' }).needConfirm, false);
 });
 t('A4 阈值 + 0.01 → 必须确认', () => {
   eq(Z.autoBookGate({ amount: TH + 0.01, type: 'expense', account: '微信', note: '普通' }).needConfirm, true);
@@ -162,6 +162,93 @@ t('C2 收入带「转账」字样也不被拦', () => {
   eq(r.needConfirm, false); eq(r.special, null);
 });
 
-console.log('──────────────────────────────────');
-console.log('【自动入账统一闸门】 通过 ' + pass + ' / 失败 ' + fail);
-process.exit(fail ? 1 : 0);
+
+// ══════════════ D. 短信大额自动弹确认(2026-12-31) ══════════════
+// 根因: autoBookkeep 只读通知队列, 银行大额走短信只进待处理框、永不弹。
+t('D1 大额银行短信 → 构造成 confirm item', () => {
+  sandbox.window.MinisBridge = { readSms: () => JSON.stringify([
+    { address:'95588', date:Date.now()-60000, body:'【工商银行】您尾号5678卡12月31日19:50支出(消费)125.00元，余额386.20元' },
+    { address:'95588', date:Date.now()-50000, body:'【工商银行】您尾号5678卡12月31日19:51支出(消费)12.00元，余额374.20元' },
+    { address:'10086', date:Date.now()-40000, body:'验证码123456，5分钟内有效，请勿泄露' },
+  ])};
+  const items = X.collectSmsConfirmItems([]);
+  eq(items.length, 1, '只弹大额一条');
+  eq(items[0].entry.amount, 125);
+  ok(items[0].boxKey && items[0].dismissOnSkip, '须带 boxKey 且跳过后不再弹');
+  eq(items[0].pid, null, '短信无原生队列 pid');
+});
+t('D2 与通知版同笔 → 去重不双弹', () => {
+  const now = Date.now();
+  sandbox.window.MinisBridge = { readSms: () => JSON.stringify([
+    { address:'95588', date:now-60000, body:'【工商银行】您尾号5678卡支出(消费)88.00元，余额100.00元' },
+  ])};
+  const existing = [{ pid:'n1', entry:{ amount:88, type:'expense', time:now-55000, finger:'x' } }];
+  eq(X.collectSmsConfirmItems(existing).length, 0);
+});
+t('D3 待处理行带点击弹框入口', () => {
+  const html = X.impRowHtml({ amount:125, type:'expense', category:'购物', account:'银行卡', note:'消费', _src:'sms', _smsDate:Date.now() }, 0);
+  ok(html.includes('openImpConfirm(0)'), '行点击须接 openImpConfirm');
+});
+
+// ══════════════ E. 微信大额自动弹(2026-12-31) ══════════════
+// 原生队列 app 是包名 com.tencent.mm 不是「微信」；支付通知带营销尾巴曾被整条拉黑。
+t('E1 微信包名大额 → 账户微信 + 必须确认', () => {
+  const es = parseWith(true, { app:'com.tencent.mm', title:'微信支付', text:'支付成功 ¥128.00', time:Date.now() });
+  eq(es.length, 1); eq(es[0].amount, 128); eq(es[0].account, '微信'); eq(es[0].needConfirm, true);
+});
+t('E2 微信大额带营销尾巴不被拉黑吞掉', () => {
+  const es = parseWith(true, { app:'com.tencent.mm', title:'微信支付', text:'支付成功 ¥128.00 领取优惠券', time:Date.now() });
+  ok(es.length >= 1, '真支付不能被营销尾巴吞掉');
+  eq(es[0].amount, 128); eq(es[0].needConfirm, true);
+});
+t('E3 微信商户标题只有金额 → 仍进确认', () => {
+  const es = parseWith(true, { app:'com.tencent.mm', title:'某商户', text:'¥128.00', time:Date.now() });
+  ok(es.length >= 1, '商户标题+金额应解析出条目');
+  eq(es[0].amount, 128); eq(es[0].needConfirm, true);
+});
+t('E4 纯营销仍拦（完成语豁免不误放）', () => {
+  eq(parseWith(true, { app:'com.tencent.mm', title:'微信支付', text:'领取优惠券 立减50元', time:Date.now() }).length, 0);
+});
+
+t('E6 完成语不豁免非交易闸门（未来扣款/验证码/假设语气）', () => {
+  eq(parseWith(true, { app:'95588', title:'', text:'【银行】您已支付0元开通会员，将于明日扣款99元，限时优惠领取优惠券', time:Date.now() }).length, 0);
+  eq(parseWith(true, { app:'95588', title:'', text:'支付成功验证码123456，金额99元，领取优惠券', time:Date.now() }).length, 0);
+  eq(parseWith(true, { app:'com.tencent.mm', title:'微信支付', text:'支付成功后可领取优惠券100元', time:Date.now() }).length, 0);
+});
+t('E7 双胞胎同额短信不互吞', () => {
+  const now = Date.now();
+  sandbox.window.MinisBridge = { readSms: () => JSON.stringify([
+    { address:'95588', date:now-300000, body:'【工商银行】您尾号5678卡支出(消费)88.00元，余额1000.00元' },
+    { address:'95588', date:now-60000, body:'【工商银行】您尾号5678卡支出(消费)88.00元，余额912.00元' },
+  ])};
+  eq(X.collectSmsConfirmItems([]).length, 2);
+});
+
+t('E8 微信聊天裸金额不自动入账（只进确认）', () => {
+  const es = parseWith(true, { app:'com.tencent.mm', title:'张三', text:'¥15.00', time:Date.now() });
+  ok(es.length === 0 || es[0].needConfirm === true, '裸金额不能静默自动记');
+});
+
+// E5 集成：微信大额进通知队列 → autoBookkeep 生成 confirm 且不 ack（弹框等确认）
+const _e5 = (async () => {
+  sandbox.window.PARSE_V2 = true;
+  let acked = null;
+  sandbox.window.MinisBridge = {
+    readPendingTx: () => JSON.stringify([
+      { id:'wx1', app:'com.tencent.mm', title:'微信支付', text:'支付成功 ¥128.00 领取优惠券', time:Date.now() },
+    ]),
+    ackPendingTx: s => { acked = s; },
+    readSms: () => '[]',
+  };
+  await X.autoBookkeep(true);
+  t('E5 微信大额队列 → confirm 1 条且未 ack', () => {
+    eq(sandbox.window.__autoLastCount, 1, '应生成1条待确认');
+    ok(!acked || !acked.includes('wx1'), '待确认条目不能被 ack 掉');
+  });
+})().catch(e => { fail++; console.log('  ✗ E5 集成异常 — ' + e.message); });
+
+_e5.then(() => {
+  console.log('──────────────────────────────────');
+  console.log('【自动入账统一闸门】 通过 ' + pass + ' / 失败 ' + fail);
+  process.exit(fail ? 1 : 0);
+});

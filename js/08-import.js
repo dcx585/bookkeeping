@@ -462,9 +462,30 @@ function impRowHtml(t,i){
   }
   return `<div style="display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:8px;font-size:14px">
       <input type="checkbox" checked data-idx="${i}" style="width:18px;height:18px">
-      <span style="flex:1"><b>¥${Number(t.amount).toFixed(2)}</b> ${t.type==='income'?'收入':'支出'} · ${t.category}${t.account?' · '+t.account:''}<br><span style="font-size:12px;color:var(--text2)">${meta} · ${(t.note||'').replace(/</g,'&lt;')}</span></span>
+      <span style="flex:1;cursor:pointer" onclick="openImpConfirm(${i})" title="点一下弹确认框"><b>¥${Number(t.amount).toFixed(2)}</b> ${t.type==='income'?'收入':'支出'} · ${t.category}${t.account?' · '+t.account:''}<br><span style="font-size:12px;color:var(--text2)">${meta} · ${(t.note||'').replace(/</g,'&lt;')}${Number(t.amount)>AUTO_THRESHOLD?' · 点条目确认':''}</span></span>
       <button onclick="delImpItem(${i})" style="background:none;border:none;color:#e55;font-size:18px;padding:0 6px;cursor:pointer" title="清除(7天内可恢复)">×</button>
     </div>`;
+}
+/* 兜底：待处理条目点一下直接弹确认框(autoConfirmModal)。
+   确认入账后由 autoConfirmSave 移除本条+markHandled+ack；跳过则留在框里。 */
+function openImpConfirm(i){
+  const t=impTx[i];
+  if(!t || t._manual || !(Number(t.amount)>0)) return;
+  const entry=Object.assign({},t,{
+    amount:Number(t.amount),
+    time:t._smsDate||t._time||t.time||Date.now(),
+    src:t.src||(t._src==='sms'?'短信':'通知')
+  });
+  const item={pid:(t._src==='notice'&&t._rawId)?t._rawId:null,
+              entry:entry, boxKey:entryKey(t), impRef:t, fromBox:true};
+  const _m=document.getElementById('autoConfirmModal');
+  const _open=_m&&_m.classList.contains('show')&&autoQueue.length&&autoIdx<autoQueue.length;
+  const _exist=autoQueue.findIndex(it=>it.impRef===t||(item.boxKey&&it.boxKey===item.boxKey));
+  if(_exist>=0){ if(_open){ ts('这条已在确认队列里'); return; } autoIdx=_exist; showAutoConfirm(); return; }
+  if(_open){ autoQueue.push(item); ts('已加入确认队列，处理完当前这条就轮到它'); return; }
+  if(autoQueue.length && autoIdx<autoQueue.length) autoQueue.splice(autoIdx,0,item);
+  else { autoQueue=[item]; autoIdx=0; }
+  showAutoConfirm();
 }
 function renderImpList(){
   const list=document.getElementById('importNotifyList');

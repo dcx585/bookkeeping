@@ -288,7 +288,7 @@ public class NotificationReaderService extends NotificationListenerService {
         return Long.toHexString(h);
     }
     /** 支付类通知：必须同时有「金额」+「支付关键词」，聊天/新闻/验证码一律不入队 */
-    private static boolean looksLikePayment(String title, String text) {
+    private static boolean looksLikePayment(String pkg, String title, String text) {
         String s = ((title == null ? "" : title) + " " + (text == null ? "" : text)).trim();
         if (s.length() < 4) return false;
         // ★ 修（2026-10-08）：这里的金额正则原来只认「¥15.80」和「15.80元」两种写法，
@@ -309,6 +309,12 @@ public class NotificationReaderService extends NotificationListenerService {
         if (!hasAmt) return false;
         // 验证码类永远不是交易（带「支付」字样的验证码短信曾混进队列）
         if (Pattern.compile("\u9a8c\u8bc1\u7801|\u6821\u9a8c\u7801|\u52a8\u6001\u7801|\u53d6\u4ef6\u7801").matcher(s).find()) return false;
+        // ★ 2026-12-31：支付 App 本身发的带金额通知直接入队，不再要求正文带支付词。
+        //   微信通知标题常是商户名、正文只有「¥128.00」，无关键词会被粗筛丢弃，
+        //   大额永远进不了队列、自然不弹。粗筛宁宽，精判在 JS（聊天里提金额会被 JS 拦下 ack）。
+        if (pkg != null && (pkg.equals("com.tencent.mm")
+                || pkg.equals("com.eg.android.AlipayGphone")
+                || pkg.equals("com.unionpay"))) return true;
         return Pattern.compile(
             "\u652f\u4ed8|\u6d88\u8d39|\u652f\u51fa|\u6536\u5165|\u5230\u8d26|\u6263\u6b3e|\u9000\u6b3e|\u8f6c\u8d26|\u6536\u6b3e|\u5165\u8d26|\u4ea4\u6613|\u4f59\u989d|\u4ed8\u6b3e|\u94f6\u884c\u5361|\u50a8\u84c4\u5361|\u4fe1\u7528\u5361|\u82b1\u5457|\u8fd8\u6b3e"
             // ★ 2026-12-30 补漏：红包/缴费/充值/工资/收益/代扣等没有上面任何词，
@@ -339,7 +345,7 @@ public class NotificationReaderService extends NotificationListenerService {
             if (nl > 0 && nl < 60) { title = text.substring(0, nl).trim(); body = text.substring(nl + 1).trim(); }
             String fulltext = body.replace('\n', ' ').trim();
             if (fulltext.isEmpty()) fulltext = text.replace('\n', ' ').trim();
-            boolean isPay = looksLikePayment(title, fulltext);
+            boolean isPay = looksLikePayment(pkg, title, fulltext);
             evInc(dir, "a11yEvents", "lastA11yEventTs");
             evSet(dir, "lastA11yApp", pkg == null ? "" : pkg);
             if (!isPay) { evRecordFiltered(dir, pkg, title, fulltext); return; }
@@ -466,7 +472,7 @@ public class NotificationReaderService extends NotificationListenerService {
         String combined = title + " " + fulltext;
         if (combined.trim().isEmpty()) return;
         File dir = getFilesDir();
-        boolean isPay = looksLikePayment(title, fulltext);
+        boolean isPay = looksLikePayment(sbn.getPackageName(), title, fulltext);
         evRecordNotif(dir, sbn.getPackageName(), isPay);   // 硬证据：确实收到过
         if (!isPay) { evRecordFiltered(dir, sbn.getPackageName(), title, fulltext); return; }
         // 唯一键 = 包名 | 通知id | 内容哈希 | 10分钟时间桶。

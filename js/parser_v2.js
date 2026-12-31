@@ -44,8 +44,10 @@ function detectSource(raw, appName) {
   //   强银行特征（尾号/储蓄卡/借记卡/人民币/您账户）比"正文里提到某支付工具"可靠得多。
 
   // ① App 名最可靠：通知来自哪个 App 就是哪个来源
-  if (/支付宝|alipay/i.test(app)) return 'ALIPAY';
-  if (/微信|wechat|财付通/i.test(app)) return 'WECHAT';
+  // ★ 2026-12-31：原生队列里 app 是【包名】不是应用名（微信=com.tencent.mm），
+  //   只认中文名会把微信通知判成 OTHER，账户记成银行卡/空。包名一并认。
+  if (/支付宝|alipay|com\.eg\.android\.AlipayGphone/i.test(app)) return 'ALIPAY';
+  if (/微信|wechat|财付通|com\.tencent\.mm/i.test(app)) return 'WECHAT';
   if (/淘宝|天猫/i.test(app)) return 'TAOBAO';
   if (/京东|jd\.com/i.test(app)) return 'JD';
   if (/拼多多|pinduoduo/i.test(app)) return 'PDD';

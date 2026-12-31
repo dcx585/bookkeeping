@@ -79,7 +79,7 @@ const exportList=[
  'acctFlow','buildCSV','wxFeeOf','isWxAcct','isBankAcct','reconNum',
  'autoWxFee','setFeeManually','clearFee','saveTx','openTxModal','delTx',
  'autoBookGate','payFingerprint','isAlreadyBooked','autoBookkeep','autoEnabled','syncListener',
- 'toggleAutoOn'
+ 'toggleAutoOn','collectSmsConfirmItems','openImpConfirm','impRowHtml'
 ];
 let wrapped;
 try{
